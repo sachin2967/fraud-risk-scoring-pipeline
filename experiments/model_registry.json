@@ -1,0 +1,72 @@
+{
+  "schema_version": "fraud-registry-v1",
+  "champion": 2,
+  "models": [
+    {
+      "version": 1,
+      "registered_at": "2026-12-01T14:49:46Z",
+      "stage": "archived",
+      "name": "v1-LogisticRegression",
+      "artifact_sha256": "88eaa32c6c1b2a55a15e95f0bd4c21ab6cdcc08c25b1577eda77d97816a5d98c",
+      "dataset_md5": "1593844f40edbdabaf5bddec4649e1c4",
+      "selection_protocol": "single validation split (v1 benchmark)",
+      "test_metrics": {
+        "average_precision": 0.7082474801861344,
+        "roc_auc": 0.9765277259476794
+      },
+      "promotion": {
+        "reason": "existing serving model at registry creation"
+      }
+    },
+    {
+      "version": 2,
+      "registered_at": "2026-12-01T14:53:55Z",
+      "stage": "champion",
+      "name": "v2-lightgbm_optuna",
+      "artifact_sha256": "429476f0acc748877ea3550a1e2b9acadf9f261686a7aeafd07fd0e135d1d009",
+      "dataset_md5": "1593844f40edbdabaf5bddec4649e1c4",
+      "selection_protocol": "mean AP over 3 expanding development folds; Optuna TPE for LightGBM",
+      "params": {
+        "n_estimators": 250,
+        "learning_rate": 0.059894325441954534,
+        "num_leaves": 9,
+        "min_child_samples": 152,
+        "subsample": 0.5972591934545222,
+        "colsample_bytree": 0.8534453231222372,
+        "reg_lambda": 6.517092132890871,
+        "scale_pos_weight": 1.3422115449382783
+      },
+      "validation_gate": {
+        "promote": true,
+        "checks": {
+          "validation_ap_improves": true,
+          "probability_better_meets_bar": true,
+          "latency_within_budget": true
+        },
+        "comparison": {
+          "difference": 0.031230527076698933,
+          "lower_95": 0.004930502971312515,
+          "upper_95": 0.06676389894933069,
+          "probability_challenger_better": 0.991,
+          "n_resamples": 1000
+        },
+        "criteria": {
+          "min_probability_better": 0.8,
+          "max_latency_p95_ms": 10.0
+        }
+      },
+      "test_metrics": {
+        "average_precision": 0.7429143968200292,
+        "roc_auc": 0.9785729866936363
+      },
+      "promotion": {
+        "gate": {
+          "validation_ap_improves": true,
+          "probability_better_meets_bar": true,
+          "latency_within_budget": true
+        },
+        "rollback_artifact": "archive/88eaa32c6c1b2a55.joblib"
+      }
+    }
+  ]
+}

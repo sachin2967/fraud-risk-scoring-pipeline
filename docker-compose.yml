@@ -1,9 +1,13 @@
 services:
   fraud-train:
     build: .
-    command: ["python", "scripts/evaluate_openml_benchmark.py"]
+    # v1 benchmark becomes the initial champion; v2 is promoted only if its gate passes.
+    command: ["sh", "-c", "python scripts/evaluate_openml_benchmark.py && python scripts/train_v2.py --trials 40 --promote"]
     environment:
       FRAUD_DATA_DIR: /app/var/data
+      FRAUD_EXPERIMENT_DIR: /app/var/experiments
+      FRAUD_V2_REPORT_PATH: /app/var/model_v2_report.json
+      FRAUD_IMAGE_DIR: /app/var/images
       FRAUD_MODEL_DIR: /app/var/models
       FRAUD_MODEL_PATH: /app/var/models/credit_card_fraud_model.joblib
       FRAUD_REPORT_PATH: /app/var/benchmark_report.json
