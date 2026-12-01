@@ -14,6 +14,8 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
+from src.modeling.calibration import apply_platt
+from src.modeling.explain import contributions, reason_codes
 from src.serving.http import ServiceBoundary, configuration_error
 from src.serving.store import ConflictError, DecisionStore
 
@@ -48,6 +50,8 @@ try:
         or not 0 <= float(artifact["threshold"]) <= 2
     ):
         raise ValueError("Invalid model feature order or threshold")
+    if "calibration" in artifact and not float(artifact["calibration"]["slope"]) > 0:
+        raise ValueError("Calibration must be monotonic increasing")
     warmup = pd.DataFrame(
         [[0.0] * len(artifact["feature_names"])], columns=artifact["feature_names"]
     )
@@ -127,6 +131,9 @@ def health():
         "feature_version": FEATURE_VERSION,
         "dataset_id": artifact["dataset_id"],
         "dataset_version": artifact["dataset_version"],
+        "artifact_schema": artifact.get("schema_version", "fraud-artifact-v1"),
+        "model_name": artifact.get("model_name"),
+        "calibrated": "calibration" in artifact,
     }
 
 
@@ -169,6 +176,28 @@ def predict_transaction(data: TransactionInput):
     latency_ms = (time.perf_counter() - started) * 1000
     threshold = float(artifact["threshold"])
     decision = "REVIEW_OR_STEP_UP" if probability >= threshold else "APPROVE_DEMO_ONLY"
+    extras = {}
+    if "calibration" in artifact:
+        extras["calibrated_fraud_probability"] = float(
+            apply_platt([probability], artifact["calibration"])[0]
+        )
+        extras["calibration_scope"] = (
+            "Platt calibration fitted on a 2013 validation window; "
+            "not calibrated to current traffic"
+        )
+    try:
+        contrib, _ = contributions(artifact["model"], features)
+        extras["reason_codes"] = reason_codes(
+            artifact["feature_names"], features.to_numpy()[0], contrib[0]
+        )
+        extras["explanation_method"] = "additive log-odds contributions"
+    except TypeError:
+        pass  # model family without an exact explainer
+    except Exception as exc:  # noqa: BLE001 - explanations never block a decision
+        logging.getLogger(__name__).warning(
+            "Explanation failed (%s)", type(exc).__name__
+        )
+        extras["reason_codes"] = []
     return {
         "model_version": MODEL_VERSION,
         "feature_version": FEATURE_VERSION,
@@ -181,6 +210,7 @@ def predict_transaction(data: TransactionInput):
         "amount_unit": "source dataset unit (currency not documented)",
         "model_latency_ms": round(latency_ms, 3),
         "latency_scope": "in-process model call only; excludes HTTP and infrastructure",
+        **extras,
     }
 
 

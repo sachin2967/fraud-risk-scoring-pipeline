@@ -5,6 +5,7 @@ idempotency, durable storage and delayed-label handling with other API clients.
 """
 
 import numpy as np
+import pandas as pd
 import streamlit as st
 
 from streamlit_app.api_client import (
@@ -97,6 +98,23 @@ if submitted:
             help="In-process model prediction only; excludes HTTP and infrastructure.",
         )
         st.metric("Recommended action", result["decision"])
+        if "calibrated_fraud_probability" in result:
+            st.metric(
+                "Calibrated fraud probability",
+                f"{result['calibrated_fraud_probability']:.4%}",
+                help=result.get("calibration_scope"),
+            )
+        if result.get("reason_codes"):
+            st.markdown("**Top reasons pushing toward fraud**")
+            st.dataframe(
+                pd.DataFrame(result["reason_codes"]),
+                hide_index=True,
+                width="stretch",
+            )
+            st.caption(
+                "Additive log-odds contributions. Features are anonymized PCA "
+                "components, so reasons identify components, not business causes."
+            )
         st.caption(
             f"Transaction {result['transaction_id']} · prediction "
             f"{result['prediction_id']} · {amount:,.2f} source units · "

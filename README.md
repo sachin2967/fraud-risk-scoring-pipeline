@@ -18,6 +18,16 @@ restart-safe decision process rather than a stateless function.
 
 ## Highlights
 
+- **Model development v2 ([write-up](docs/MODEL_DEVELOPMENT.md)):** LightGBM is tuned with
+  Optuna across expanding time-series folds. Scores are Platt-calibrated, and each one
+  comes with exact TreeSHAP reason codes. Metrics carry bootstrap confidence intervals.
+  A champion/challenger gate decides promotion on validation data only. Compared with
+  v1 on the held-out window, v2 catches the **same 39 of 52 frauds with 10 false alerts
+  instead of 46 (−78%)**.
+- **Experiment tracking and model registry:** every run is logged with params, fold
+  metrics and git commit, and can be mirrored to MLflow. The registry pins artifact
+  hashes, and promotion swaps the file atomically while archiving the previous model
+  for rollback.
 - **Leakage-aware evaluation:** chronological 70/15/15 split; `Time` is used only for
   ordering; model and threshold are chosen on validation, and the test window is
   touched once.
@@ -36,6 +46,29 @@ restart-safe decision process rather than a stateless function.
 ## Results
 
 Held-out test window: 42,721 transactions, 52 fraud cases (prevalence 0.122%).
+
+### v2 serving model (tuned LightGBM, promoted by the gate)
+
+| Metric | v1 LogReg | **v2 LightGBM** |
+| --- | ---: | ---: |
+| Mean AP over 3 development folds (selection metric) | 0.739 | **0.775** |
+| Validation AP gain vs champion (paired bootstrap 95% CI) | — | +0.031 (+0.005, +0.067) |
+| Test average precision (95% bootstrap CI) | 0.708 (0.58–0.85) | **0.743** (0.63–0.85) |
+| Fraud caught at the validation-selected threshold | 39 / 52 | 39 / 52 |
+| False alerts at that threshold | 46 | **10** |
+| Precision at that threshold | 0.459 | **0.796** |
+| Modeled relative cost (20:1), approve-all = 1,040 | 306 | **270** |
+| p95 in-process latency including explanation | — | 1.8 ms |
+
+![Test outcomes at validation-selected thresholds](docs/images/v2_operating_point.png)
+
+The AP intervals overlap, so promotion rests on the validation gate. The main
+practical gain is far fewer false alerts at the same recall. The test window was
+inspected in earlier reports, so these test figures are a re-evaluation, not a fresh
+validation. The protocol, alert-budget table, calibration and reason codes are in
+[docs/MODEL_DEVELOPMENT.md](docs/MODEL_DEVELOPMENT.md).
+
+### v1 benchmark (original single-split protocol)
 
 | Metric | Value |
 | --- | ---: |
@@ -105,6 +138,7 @@ cd fraud-risk-scoring-pipeline
 python -m venv .venv && source .venv/bin/activate     # Windows: .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 make train        # downloads the pinned dataset, trains, writes report + model
+make train-v2     # Optuna tuning, calibration, gate, registry, promote (~4 min)
 make api          # http://127.0.0.1:8000/docs
 make dashboard    # Streamlit cockpit, in a second terminal
 make test         # lint and tests
@@ -143,8 +177,9 @@ curl -s -X POST http://127.0.0.1:8000/api/score \
   -d '{"transaction_id":"txn-001","pca_features":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"amount":42.5}'
 ```
 
-The response contains an uncalibrated score and an illustrative action label. It is not
-a transaction authorization.
+The response contains the raw model score, an illustrative action label and, with the
+v2 artifact, a `calibrated_fraud_probability` and top-3 `reason_codes` (log-odds
+contributions). It is not a transaction authorization.
 
 ## API
 
@@ -173,6 +208,10 @@ Export a training-only reference for drift monitoring with
 | Path | Responsibility |
 | --- | --- |
 | `scripts/evaluate_openml_benchmark.py` | Download, split, train, select, evaluate, write report |
+| `scripts/train_v2.py` | Optuna tuning on time-series folds, calibration, gate, registry, plots |
+| `scripts/promote_model.py` | Hash-checked, gate-checked promotion with rollback archive |
+| `src/modeling/` | Bootstrap CIs, alert budgets, calibration, TreeSHAP reason codes, tracking, registry |
+| `experiments/` | Run log (`runs.jsonl`) and model registry |
 | `src/models/`, `src/features/` | Estimators and feature pipeline |
 | `src/serving/` | HTTP boundary and SQLite decision store |
 | `api/app.py` | FastAPI application |
@@ -184,8 +223,9 @@ Export a training-only reference for drift monitoring with
 ## Limitations and responsible use
 
 - The data is historical and narrow; it cannot establish current performance.
-- PCA features prevent transaction-level explanation, and there are no account, device,
-  merchant or geography signals, so account-disjoint evaluation is impossible.
+- Reason codes are exact, but they name anonymized PCA components, not business causes.
+  There are no account, device, merchant or geography signals, so account-disjoint
+  evaluation is impossible.
 - One short temporal split cannot show stability across periods or attack campaigns.
 - Cost weights are illustrative; replace them with measured costs and review capacity
   before choosing any operating threshold.

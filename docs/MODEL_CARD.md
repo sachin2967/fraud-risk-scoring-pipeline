@@ -1,6 +1,22 @@
 # Model card: card-fraud benchmark model
 
-## Model details
+## Current serving model (v2)
+
+- **Type:** LightGBM tuned with Optuna. It has 250 trees with 9 leaves and was selected
+  by mean average precision over three expanding development folds inside the
+  training period.
+- **Output:** a raw score, a Platt-calibrated probability, an illustrative action
+  label and the top-3 reason codes (exact TreeSHAP log-odds contributions).
+- **Promotion:** the champion/challenger gate passed on validation. AP gain was
+  +0.031 (95% CI +0.005 to +0.067), P(better) was 0.991 and p95 latency was 1.8 ms.
+  Registry entry v2 is in `experiments/model_registry.json`. The v1 artifact is
+  archived for rollback.
+- **Test window:** AP 0.743 (95% CI 0.63–0.85). At the validation-selected threshold
+  it caught 39 of 52 frauds with 10 false alerts (v1 had 46).
+- Full protocol and limitations are in [MODEL_DEVELOPMENT.md](MODEL_DEVELOPMENT.md).
+  The sections below describe the original v1 benchmark.
+
+## v1 model details
 
 - **Type:** standardized, class-weighted logistic regression (LightGBM was the
   alternative and scored lower on validation average precision).
