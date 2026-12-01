@@ -7,6 +7,7 @@ is returned only after commit. SQLite is not a multi-host feature store or HA se
 import hashlib
 import json
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -169,7 +170,7 @@ class DecisionStore:
             )
         connection = self.connect()
         try:
-            with sqlite3.connect(destination) as output:
+            with closing(sqlite3.connect(destination)) as output:
                 connection.backup(output)
         finally:
             connection.close()
