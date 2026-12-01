@@ -27,3 +27,31 @@ def test_training_requires_both_classes_for_threshold_selection():
     y = pd.Series([0, 1, 0, 1])
     with pytest.raises(ValueError, match="both classes"):
         detector.train(X, y, X.iloc[:2], pd.Series([0, 0]))
+
+
+def test_block_tier_never_fires_below_selected_threshold():
+    """A score above 0.75 but below a higher selected threshold must not be blocked."""
+
+    class FixedScore:
+        def predict_proba(self, X):
+            return np.array([[0.2, 0.8]])
+
+    class NoAnomaly:
+        def score_samples(self, X):
+            return np.array([0.0])
+
+    detector = HybridFraudDetector()
+    detector.lgbm_model = FixedScore()
+    detector.isolation_forest = NoAnomaly()
+    detector.optimal_threshold = 0.9
+    result = detector.predict_risk(np.zeros((1, 2)))
+    assert result["decision"] == "APPROVE"
+    assert not result["risk_triggered"]
+
+    detector.optimal_threshold = 0.5
+    assert detector.predict_risk(np.zeros((1, 2)))["decision"] == "BLOCK_TRANSACTION"
+
+
+def test_predict_risk_requires_training():
+    with pytest.raises(ValueError, match="trained"):
+        HybridFraudDetector().predict_risk(np.zeros((1, 2)))

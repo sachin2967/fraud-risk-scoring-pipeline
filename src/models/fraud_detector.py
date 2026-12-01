@@ -166,8 +166,14 @@ class HybridFraudDetector:
             "latency_method": "100 in-process single-row model calls; excludes HTTP, network, and infrastructure",
         }
 
+    # Scores at or above this level are blocked outright, provided they also clear
+    # the validation-selected threshold (see predict_risk).
+    BLOCK_SCORE = 0.75
+
     def predict_risk(self, X_sample: np.ndarray) -> dict[str, Any]:
         """Scores transaction with dual supervised probability and isolation anomaly signal."""
+        if self.lgbm_model is None or self.isolation_forest is None:
+            raise ValueError("Detector must be trained before scoring.")
         # Supervised probability
         lgbm_prob = float(self.lgbm_model.predict_proba(X_sample)[0, 1])
 
@@ -178,7 +184,11 @@ class HybridFraudDetector:
         # Decision
         risk_triggered = bool(lgbm_prob >= self.optimal_threshold or anomaly_flagged)
 
-        if lgbm_prob >= 0.75:
+        # The block tier never sits below the selected threshold; otherwise a score
+        # between 0.75 and a higher threshold would be blocked while risk_triggered
+        # is False.
+        block_score = max(self.BLOCK_SCORE, self.optimal_threshold)
+        if lgbm_prob >= block_score:
             decision = "BLOCK_TRANSACTION"
             action = "Immediate decline; notify cardholder"
         elif lgbm_prob >= self.optimal_threshold:

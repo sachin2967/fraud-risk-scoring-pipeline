@@ -148,7 +148,7 @@ def load_public_dataset() -> pd.DataFrame:
                 output.write(response.content)
         temporary_path.replace(path)
 
-    digest_builder = hashlib.md5()
+    digest_builder = hashlib.md5(usedforsecurity=False)  # integrity check, not security
     with path.open("rb") as source:
         while chunk := source.read(1024 * 1024):
             digest_builder.update(chunk)
