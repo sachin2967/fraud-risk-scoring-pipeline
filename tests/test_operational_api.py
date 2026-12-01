@@ -56,6 +56,31 @@ def test_concurrent_identical_retries_commit_once(model):
     assert len(serving.get_store().export()["events"]) == 1
 
 
+def test_server_timing_is_opt_in_and_not_stored(model, monkeypatch):
+    with TestClient(serving.app) as client:
+        ordinary = client.post("/api/score", json=payload())
+        assert "Server-Timing" not in ordinary.headers
+        monkeypatch.setenv("FRAUD_SERVER_TIMING", "1")
+        scored = client.post(
+            "/api/score", json={**payload(), "transaction_id": "timed_score"}
+        )
+        retry = client.post(
+            "/api/score", json={**payload(), "transaction_id": "timed_score"}
+        )
+    assert scored.json() == retry.json()
+    new_phases = {
+        phase.split(";")[0].strip()
+        for phase in scored.headers["Server-Timing"].split(",")
+    }
+    retry_phases = {
+        phase.split(";")[0].strip()
+        for phase in retry.headers["Server-Timing"].split(",")
+    }
+    assert retry_phases == {"writer_queue", "db_connect", "sqlite_lock", "db_commit"}
+    assert new_phases == retry_phases | {"prediction", "explanation"}
+    assert model.calls == 2
+
+
 def test_different_payload_same_id_is_conflict(model):
     with TestClient(serving.app) as client:
         assert client.post("/api/score", json=payload()).status_code == 200
@@ -112,6 +137,9 @@ def test_failed_inference_does_not_commit(model, monkeypatch):
     with TestClient(serving.app) as client:
         assert client.post("/api/score", json=payload()).status_code == 503
     assert serving.get_store().export()["events"] == []
+    monkeypatch.setattr(model, "predict_proba", lambda _: np.array([[0.2, 0.8]]))
+    with TestClient(serving.app) as client:
+        assert client.post("/api/score", json=payload()).status_code == 200
 
 
 def test_storage_failure_returns_unavailable(model, monkeypatch):
