@@ -7,12 +7,13 @@ import os
 import pickle
 import sqlite3
 import time
+from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
 from src.modeling.calibration import apply_platt
@@ -30,10 +31,25 @@ REPORT_PATH = Path(
     os.environ.get("FRAUD_REPORT_PATH", ROOT / "real_data_benchmark_report.json")
 )
 
+
+def state_path() -> Path:
+    return Path(os.getenv("FRAUD_STATE_PATH", ROOT / "var" / "decisions.sqlite3"))
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    store = DecisionStore(state_path(), reuse_writer=True)
+    try:
+        yield {"decision_store": store}
+    finally:
+        store.close()
+
+
 app = FastAPI(
     title="Real-Data Card Fraud Risk Scoring API",
     description="Research demo trained on the public ULB / Worldline anonymized card-fraud dataset (2013).",
     version="2.0.0",
+    lifespan=lifespan,
 )
 app.add_middleware(ServiceBoundary)
 FEATURE_NAMES = [f"V{i}" for i in range(1, 29)] + ["Amount"]
@@ -79,10 +95,11 @@ def store_for_path(path: Path) -> DecisionStore:
     return DecisionStore(path)
 
 
-def get_store() -> DecisionStore:
-    return store_for_path(
-        Path(os.getenv("FRAUD_STATE_PATH", ROOT / "var" / "decisions.sqlite3"))
+def get_store(request: Request | None = None) -> DecisionStore:
+    store = (
+        getattr(request.state, "decision_store", None) if request is not None else None
     )
+    return store if store is not None else store_for_path(state_path())
 
 
 class TransactionInput(BaseModel):
@@ -116,7 +133,7 @@ def liveness():
 
 @app.get("/health")
 @app.get("/ready")
-def health():
+def health(request: Request):
     error = configuration_error()
     if error:
         raise HTTPException(status_code=503, detail=error)
@@ -126,7 +143,7 @@ def health():
             detail="Real-data model is not trained. Run python scripts/evaluate_openml_benchmark.py.",
         )
     try:
-        get_store().ready()
+        get_store(request).ready()
     except (OSError, sqlite3.Error) as exc:
         raise HTTPException(503, "Decision storage unavailable.") from exc
     return {
@@ -144,7 +161,7 @@ def health():
 
 
 @app.post("/api/score")
-def score_transaction(data: TransactionInput, response: Response):
+def score_transaction(data: TransactionInput, request: Request, response: Response):
     if artifact is None:
         raise HTTPException(
             status_code=503,
@@ -157,7 +174,7 @@ def score_transaction(data: TransactionInput, response: Response):
         return predict_transaction(data, timings)
 
     try:
-        result = get_store().decide(data.model_dump(), predict, timings)
+        result = get_store(request).decide(data.model_dump(), predict, timings)
         if timings:
             response.headers["Server-Timing"] = ", ".join(
                 f"{name};dur={value:.3f}" for name, value in timings.items()
@@ -232,9 +249,9 @@ def predict_transaction(
 
 
 @app.post("/api/predictions/{prediction_id}/label")
-def record_label(prediction_id: str, data: LabelInput):
+def record_label(prediction_id: str, data: LabelInput, request: Request):
     try:
-        return get_store().label(prediction_id, data.label, data.source)
+        return get_store(request).label(prediction_id, data.label, data.source)
     except KeyError as exc:
         raise HTTPException(404, "Prediction not found.") from exc
     except ConflictError as exc:
@@ -245,10 +262,12 @@ def record_label(prediction_id: str, data: LabelInput):
 
 @app.get("/api/predictions")
 def export_predictions(
-    after: int = Query(0, ge=0), limit: int = Query(1000, ge=1, le=5000)
+    request: Request,
+    after: int = Query(0, ge=0),
+    limit: int = Query(1000, ge=1, le=5000),
 ):
     try:
-        return get_store().export(after=after, limit=limit)
+        return get_store(request).export(after=after, limit=limit)
     except (OSError, sqlite3.Error) as exc:
         raise HTTPException(503, "Decision storage unavailable.") from exc
 

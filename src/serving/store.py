@@ -31,24 +31,56 @@ def record_elapsed(timings, name, started):
 
 
 class DecisionStore:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, reuse_writer: bool = False):
         self.path = path
         self._write_lock = Lock()
+        self._reuse_writer = reuse_writer
+        self._writer: sqlite3.Connection | None = None
 
-    def connect(self):
+    def connect(self, *, shared_writer: bool = False):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         connection = sqlite3.connect(
-            self.path, timeout=SQLITE_TIMEOUT_SECONDS, isolation_level=None
+            self.path,
+            timeout=SQLITE_TIMEOUT_SECONDS,
+            isolation_level=None,
+            check_same_thread=not shared_writer,
         )
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA synchronous=FULL")
-        connection.execute("""CREATE TABLE IF NOT EXISTS decisions (
-            transaction_id TEXT PRIMARY KEY, prediction_id TEXT UNIQUE NOT NULL,
-            request_hash TEXT NOT NULL, request_json TEXT NOT NULL,
-            response_json TEXT NOT NULL, created_at TEXT NOT NULL,
-            label INTEGER CHECK(label IN (0,1)), label_available_at TEXT,
-            label_source TEXT)""")
+        try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA synchronous=FULL")
+            connection.execute("""CREATE TABLE IF NOT EXISTS decisions (
+                transaction_id TEXT PRIMARY KEY, prediction_id TEXT UNIQUE NOT NULL,
+                request_hash TEXT NOT NULL, request_json TEXT NOT NULL,
+                response_json TEXT NOT NULL, created_at TEXT NOT NULL,
+                label INTEGER CHECK(label IN (0,1)), label_available_at TEXT,
+                label_source TEXT)""")
+        except sqlite3.Error:
+            connection.close()
+            raise
         return connection
+
+    def _discard_writer(self):
+        connection, self._writer = self._writer, None
+        if connection is not None:
+            connection.close()
+
+    def close(self):
+        with self._write_lock:
+            self._discard_writer()
+
+    @contextmanager
+    def _writer_session(self):
+        if not self._reuse_writer:
+            with closing(self.connect()) as connection:
+                yield connection
+            return
+        if self._writer is None:
+            self._writer = self.connect(shared_writer=True)
+        try:
+            yield self._writer
+        except sqlite3.Error:
+            self._discard_writer()
+            raise
 
     @contextmanager
     def _writer_connection(self, timings=None):
@@ -56,12 +88,14 @@ class DecisionStore:
         if not self._write_lock.acquire(timeout=SQLITE_TIMEOUT_SECONDS):
             raise sqlite3.OperationalError("Local SQLite writer queue timed out.")
         record_elapsed(timings, "writer_queue", started)
+        held = perf_counter()
         try:
             started = perf_counter()
-            with closing(self.connect()) as connection:
+            with self._writer_session() as connection:
                 record_elapsed(timings, "db_connect", started)
                 yield connection
         finally:
+            record_elapsed(timings, "writer_hold", held)
             self._write_lock.release()
 
     def ready(self):

@@ -76,9 +76,58 @@ def test_server_timing_is_opt_in_and_not_stored(model, monkeypatch):
         phase.split(";")[0].strip()
         for phase in retry.headers["Server-Timing"].split(",")
     }
-    assert retry_phases == {"writer_queue", "db_connect", "sqlite_lock", "db_commit"}
+    assert retry_phases == {
+        "writer_queue",
+        "writer_hold",
+        "db_connect",
+        "sqlite_lock",
+        "db_commit",
+    }
     assert new_phases == retry_phases | {"prediction", "explanation"}
     assert model.calls == 2
+
+
+def test_lifespan_reuses_writer_and_closes_on_shutdown(model, monkeypatch):
+    writers = []
+    original_connect = DecisionStore.connect
+
+    def track(store, *, shared_writer=False):
+        connection = original_connect(store, shared_writer=shared_writer)
+        if shared_writer:
+            writers.append(connection)
+        return connection
+
+    monkeypatch.setattr(DecisionStore, "connect", track)
+    with TestClient(serving.app) as client:
+        assert client.get("/ready").status_code == 200
+        for transaction_id in ("first", "second"):
+            response = client.post(
+                "/api/score", json={**payload(), "transaction_id": transaction_id}
+            )
+            assert response.status_code == 200
+        assert len(client.get("/api/predictions").json()["events"]) == 2
+        assert len(writers) == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        writers[0].execute("SELECT 1")
+
+
+def test_reused_writer_reconnects_after_sqlite_error(tmp_path):
+    store = DecisionStore(tmp_path / "reconnected.sqlite3", reuse_writer=True)
+
+    def bad_prediction():
+        raise sqlite3.OperationalError("simulated I/O error")
+
+    try:
+        store.ready()
+        with pytest.raises(sqlite3.OperationalError, match="simulated"):
+            store.decide(payload(), bad_prediction)
+        response = store.decide(payload(), lambda: {"decision": "example"})
+        assert (
+            store.decide(payload(), lambda: pytest.fail("Already committed"))
+            == response
+        )
+    finally:
+        store.close()
 
 
 def test_different_payload_same_id_is_conflict(model):
@@ -136,14 +185,13 @@ def test_failed_inference_does_not_commit(model, monkeypatch):
     )
     with TestClient(serving.app) as client:
         assert client.post("/api/score", json=payload()).status_code == 503
-    assert serving.get_store().export()["events"] == []
-    monkeypatch.setattr(model, "predict_proba", lambda _: np.array([[0.2, 0.8]]))
-    with TestClient(serving.app) as client:
+        assert client.get("/api/predictions").json()["events"] == []
+        monkeypatch.setattr(model, "predict_proba", lambda _: np.array([[0.2, 0.8]]))
         assert client.post("/api/score", json=payload()).status_code == 200
 
 
 def test_storage_failure_returns_unavailable(model, monkeypatch):
-    def fail():
+    def fail(_request=None):
         raise sqlite3.OperationalError("private filesystem detail")
 
     monkeypatch.setattr(serving, "get_store", fail)
