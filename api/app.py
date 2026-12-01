@@ -11,13 +11,13 @@ from pathlib import Path
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
 from src.modeling.calibration import apply_platt
 from src.modeling.explain import contributions, reason_codes
 from src.serving.http import ServiceBoundary, configuration_error
-from src.serving.store import ConflictError, DecisionStore
+from src.serving.store import ConflictError, DecisionStore, record_elapsed
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL_PATH = Path(
@@ -138,18 +138,25 @@ def health():
 
 
 @app.post("/api/score")
-def score_transaction(data: TransactionInput):
+def score_transaction(data: TransactionInput, response: Response):
     if artifact is None:
         raise HTTPException(
             status_code=503,
             detail="Real-data model artifact unavailable. Train the benchmark first.",
         )
 
+    timings = {} if os.getenv("FRAUD_SERVER_TIMING") == "1" else None
+
     def predict():
-        return predict_transaction(data)
+        return predict_transaction(data, timings)
 
     try:
-        return get_store().decide(data.model_dump(), predict)
+        result = get_store().decide(data.model_dump(), predict, timings)
+        if timings:
+            response.headers["Server-Timing"] = ", ".join(
+                f"{name};dur={value:.3f}" for name, value in timings.items()
+            )
+        return result
     except ConflictError as exc:
         raise HTTPException(409, str(exc)) from exc
     except (OSError, sqlite3.Error) as exc:
@@ -158,7 +165,9 @@ def score_transaction(data: TransactionInput):
         ) from exc
 
 
-def predict_transaction(data: TransactionInput):
+def predict_transaction(
+    data: TransactionInput, timings: dict[str, float] | None = None
+):
     features = pd.DataFrame(
         [data.pca_features + [data.amount]],
         columns=artifact["feature_names"],
@@ -185,6 +194,7 @@ def predict_transaction(data: TransactionInput):
             "Platt calibration fitted on a 2013 validation window; "
             "not calibrated to current traffic"
         )
+    explanation_started = time.perf_counter()
     try:
         contrib, _ = contributions(artifact["model"], features)
         extras["reason_codes"] = reason_codes(
@@ -198,6 +208,7 @@ def predict_transaction(data: TransactionInput):
             "Explanation failed (%s)", type(exc).__name__
         )
         extras["reason_codes"] = []
+    record_elapsed(timings, "explanation", explanation_started)
     return {
         "model_version": MODEL_VERSION,
         "feature_version": FEATURE_VERSION,

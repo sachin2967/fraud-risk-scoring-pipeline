@@ -10,6 +10,7 @@ import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
+from time import perf_counter
 from uuid import uuid4
 
 
@@ -19,6 +20,11 @@ class ConflictError(ValueError):
 
 def utc_now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def record_elapsed(timings, name, started):
+    if timings is not None:
+        timings[name] = (perf_counter() - started) * 1000
 
 
 class DecisionStore:
@@ -47,14 +53,18 @@ class DecisionStore:
         finally:
             connection.close()
 
-    def decide(self, request: dict, predict):
+    def decide(self, request: dict, predict, timings: dict[str, float] | None = None):
         canonical = json.dumps(
             request, sort_keys=True, separators=(",", ":"), allow_nan=False
         )
         digest = hashlib.sha256(canonical.encode()).hexdigest()
+        started = perf_counter()
         connection = self.connect()
+        record_elapsed(timings, "db_connect", started)
         try:
+            started = perf_counter()
             connection.execute("BEGIN IMMEDIATE")
+            record_elapsed(timings, "sqlite_lock", started)
             row = connection.execute(
                 "SELECT * FROM decisions WHERE transaction_id = ?",
                 (request["transaction_id"],),
@@ -65,11 +75,15 @@ class DecisionStore:
                         "Transaction ID already belongs to a different request."
                     )
                 response = json.loads(row["response_json"])
+                started = perf_counter()
                 connection.execute("COMMIT")
+                record_elapsed(timings, "db_commit", started)
                 return response
             # Keep inference inside the transaction for exact retry semantics in this
             # small pilot; publish the resulting concurrency/throughput limitation.
+            started = perf_counter()
             response = predict()
+            record_elapsed(timings, "prediction", started)
             created_at = utc_now()
             response.update(prediction_id=uuid4().hex, created_at=created_at)
             connection.execute(
@@ -85,7 +99,9 @@ class DecisionStore:
                     created_at,
                 ),
             )
+            started = perf_counter()
             connection.execute("COMMIT")
+            record_elapsed(timings, "db_commit", started)
             return response
         except BaseException:
             if connection.in_transaction:
