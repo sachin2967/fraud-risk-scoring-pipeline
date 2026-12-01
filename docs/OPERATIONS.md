@@ -61,3 +61,21 @@ The 2013 dataset does not validate modern card/UPI behavior. Scores, demo action
 illustrative relative costs must not authorize real payments. Representative licensed
 data, genuine delayed labels, external load/security review and operational governance
 remain required for actual use.
+
+
+## Local writer queue and timing
+
+One serving process queues write requests before opening a SQLite write
+transaction. `BEGIN IMMEDIATE` and the existing unique IDs still protect
+conflicting or duplicate requests across processes. A successful score is
+returned after its decision commits. The queue is local to the process. The
+ASGI lifespan opens its writer connection on first use, reuses it under the
+queue lock, and closes it at shutdown. A SQLite error discards the connection
+so the next request can reconnect. Export and backup use separate connections.
+
+Set `FRAUD_SERVER_TIMING=1` during a trusted local replay to include phase
+durations in the HTTP `Server-Timing` header. This includes queue wait, time
+holding the queue lock, SQLite lock acquisition, the time to obtain the
+connection, prediction, explanation, and commit. Prediction includes
+explanation. These durations characterize the
+current request, including retries, and stay outside the stored decision body.
