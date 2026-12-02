@@ -18,3 +18,4 @@ models/*reference*.json
 models/archive/
 models/*.promoting
 mlruns/
+.ruff_cache/
