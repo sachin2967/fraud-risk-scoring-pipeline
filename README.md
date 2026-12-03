@@ -121,9 +121,12 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python scripts/evaluate_stability.py
 ```mermaid
 flowchart LR
     A[OpenML 1597 Parquet<br/>MD5-verified] --> B[Chronological split<br/>70 / 15 / 15]
-    B --> C[LightGBM vs LogReg<br/>select on validation AP]
+    B --> C[v1 champion<br/>LogReg vs LightGBM on validation AP]
+    B --> V[v2 challenger<br/>Optuna LightGBM on expanding folds<br/>Platt calibration, TreeSHAP]
     C --> D[Threshold on validation<br/>20:1 relative cost]
-    D --> E[(Model artifact<br/>SHA-256 pinned)]
+    V --> D
+    D --> R{Promotion gate<br/>validation only}
+    R --> E[(Registry + artifact<br/>SHA-256 pinned)]
     E --> F[FastAPI /api/score]
     F --> G[(SQLite decision ledger)]
     G --> H[Labels API]
@@ -147,6 +150,17 @@ make train-v2     # Optuna tuning, calibration, gate, registry, promote (~4 min)
 make api          # http://127.0.0.1:8000/docs
 make dashboard    # Streamlit cockpit, in a second terminal
 make test         # lint and tests
+```
+
+Without `make` (for example on Windows), run the commands from the [Makefile](Makefile)
+directly:
+
+```bash
+python scripts/evaluate_openml_benchmark.py
+python scripts/train_v2.py --trials 40 --promote
+python -m uvicorn api.app:app --host 127.0.0.1 --port 8000
+python -m streamlit run streamlit_app/app.py
+python -m ruff check . && python -m pytest -q
 ```
 
 The first training run downloads the public dataset and verifies its checksum. To work
