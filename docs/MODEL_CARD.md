@@ -65,13 +65,18 @@ estimates carry wide uncertainty, which is not quantified here.
 
 - One short temporal split; no repeated-period validation.
 - No account-disjoint evaluation, no device, merchant or geographic context.
-- Scores are not calibrated probabilities; do not read them as fraud likelihoods.
+- v1 scores are not calibrated probabilities. v2 adds a Platt-calibrated probability,
+  but it is fitted on the same 2013 period and does not establish calibration on
+  current traffic.
 - Cost weights are assumptions, not measured operating costs.
 - Dataset age and narrow collection window limit any claim about current traffic.
 - Fairness and subgroup analysis is not possible with anonymized features.
 
 ## Operational evidence
 
-Single-row in-process latency p95 1.43 ms. A 300-request local HTTP replay measured
-about 68.8 req/s with P95 177.7 ms and recovered state after a forced restart. These
-are single-machine measurements and not an SLA.
+Single-row in-process latency p95 was 1.43 ms (v1) and 1.8 ms including explanation (v2).
+A 300-request local HTTP replay (one worker, four clients) with the writer queue and
+connection reuse measured a median p95 of 42.1 ms over three runs and recovered state
+after a forced restart (see
+[PR #11](https://github.com/sachin2967/fraud-risk-scoring-pipeline/pull/11); an earlier
+pre-queue replay measured 177.7 ms). These are single-machine measurements and not an SLA.
