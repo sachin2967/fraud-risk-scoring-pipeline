@@ -8,6 +8,15 @@ A reproducible fraud-modeling project on the public ULB / Worldline card-fraud d
 (OpenML 1597), plus a small serving layer that treats scoring as an auditable,
 restart-safe decision process rather than a stateless function.
 
+**At a glance**
+
+| | |
+| --- | --- |
+| **Problem** | Rank card transactions for fraud review and serve decisions that stay correct through retries, restarts and late-arriving labels |
+| **Result** | Tuned LightGBM reached **0.743 average precision** vs 0.708 for logistic regression at 0.12% fraud prevalence, cutting false positives from 46 to 10 at the same 39 frauds caught. Local scoring API: **42.1 ms median p95** over three replays |
+| **Engineering** | Chronological split, Optuna tuning on expanding folds, Platt calibration, SHAP reason codes, idempotent FastAPI scoring with a durable SQLite ledger, delayed-label attribution and monitoring exports |
+| **Stack** | Python · LightGBM · scikit-learn · FastAPI · SQLite · Streamlit · Docker · GitHub Actions |
+
 > **Scope.** This is a real-data research benchmark and a single-host serving pilot,
 > not a production fraud service. The data is two days of anonymized 2013 transactions.
 > Nothing here validates current payment behavior, INR losses or live authorization.
