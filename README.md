@@ -85,9 +85,14 @@ Caveats that matter: scores are **uncalibrated** ranking scores, the 20:1 cost r
 an assumption (not measured INR cost), and one chronological split cannot quantify
 temporal variability. Full details are in the [model card](docs/MODEL_CARD.md).
 
-Local HTTP replay (300 requests, concurrency 4, durable writes): about 68.8 req/s,
-P95 177.7 ms, and predictions and labels survived a forced process restart. That
-**did not meet a 50 ms P95 target**; it is a laptop measurement, not a cloud SLA.
+**Matched HTTP replay.** Reusing the SQLite writer reduced the median of three
+HTTP p95 measurements from **57.3 to 42.1 ms** compared with the queue alone.
+Each run used one local worker, four concurrent clients and 300 historical
+transactions. All six runs preserved retry identity, decisions and labels
+through a forced restart. All three writer-reuse runs met the local 50 ms
+target. See the [matched replay](https://github.com/sachin2967/fraud-risk-scoring-pipeline/pull/11)
+for throughput and timing by phase.
+
 
 ### Exploratory stability and calibration
 
@@ -202,6 +207,30 @@ same ID and payload. Backups, restore and rollback are covered in
 
 Export a training-only reference for drift monitoring with
 `python scripts/export_monitoring_reference.py`.
+
+### Replay the fraud-to-monitoring handoff
+
+Use Python 3.11 and a sibling checkout of the monitoring repository at
+`19d658b3432ebd2a330a1298ea513c29e327bc6e` (or pass `--monitor-checkout`).
+Install both sets of requirements with this repository's constraints before
+running the one-command synthetic contract check:
+
+```bash
+python -m pip install -c constraints.txt -r requirements.txt -r ../model-monitoring-drift-platform/requirements.txt
+python -m scripts.replay_monitoring_handoff --output handoff-report.json
+```
+
+The replay creates a deterministic synthetic model and reference, opens two
+loopback-only services in disposable directories, and checks retry identity,
+label visibility and forced restart recovery. Results describe the local
+integration only. To replay the checksum-pinned OpenML experiment, generate
+the benchmark and training-only reference first, then pass the artifact with
+`--model` and its paired reference with `--reference`. A historical replay
+requires the checksum-verified dataset in the local cache.
+The monitor's [synthetic delay experiment](https://github.com/sachin2967/model-monitoring-drift-platform#delayed-label-replay)
+demonstrates how concept drift can surface after labels mature even if input
+and score distributions stay stable.
+
 
 ## Repository layout
 
