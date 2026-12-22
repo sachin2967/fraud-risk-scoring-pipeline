@@ -183,6 +183,7 @@ def main():
             "Costs are illustrative; serving artifact and original benchmark remain unchanged.",
         ],
     }
+    (ROOT / "reports").mkdir(exist_ok=True)
     (ROOT / "reports" / "stability_benchmark_report.json").write_text(
         json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )

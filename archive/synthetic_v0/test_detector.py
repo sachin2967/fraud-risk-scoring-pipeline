@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.models.fraud_detector import HybridFraudDetector
+from archive.synthetic_v0.fraud_detector import HybridFraudDetector
 
 
 def test_model_training_and_prediction_do_not_need_local_artifacts():

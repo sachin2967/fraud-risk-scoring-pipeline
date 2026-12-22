@@ -25,6 +25,27 @@ restart-safe decision process rather than a stateless function.
 > dashboard-scoring steps, and view the [dashboard preview](docs/images/fraud-scoring-demo.png).
 > No public payment API or hosted fraud-scoring service is provided.
 
+## Start here: the notebook
+
+[**`notebooks/fraud_walkthrough.ipynb`**](notebooks/fraud_walkthrough.ipynb) builds the model step by step, in plain language:
+
+time-based split → logistic regression → LightGBM → tuning → cost-based threshold →
+final test → bootstrap → calibration → SHAP reasons.
+
+Outputs are saved, so it reads on GitHub without running anything. Its last cell checks
+every key number against the recorded results. The rest of this repository is the
+production version of the same logic: tested modules, an API and a dashboard.
+
+<details><summary>Run it yourself</summary>
+
+```bash
+pip install -r requirements.txt jupyter
+python scripts/evaluate_openml_benchmark.py   # downloads the data (about 70 MB)
+jupyter lab notebooks/fraud_walkthrough.ipynb
+```
+
+</details>
+
 ## Highlights
 
 - **Model development v2 ([write-up](docs/MODEL_DEVELOPMENT.md)):** LightGBM is tuned with
@@ -259,16 +280,17 @@ and score distributions stay stable.
 
 | Path | Responsibility |
 | --- | --- |
+| `notebooks/` | The method, step by step |
+| `reports/` | Recorded results as JSON |
 | `scripts/evaluate_openml_benchmark.py` | Download, split, train, select, evaluate, write report |
 | `scripts/train_v2.py` | Optuna tuning on time-series folds, calibration, gate, registry, plots |
 | `scripts/promote_model.py` | Hash-checked, gate-checked promotion with rollback archive |
 | `src/modeling/` | Bootstrap CIs, alert budgets, calibration, TreeSHAP reason codes, tracking, registry |
 | `experiments/` | Run log (`runs.jsonl`) and model registry |
-| `src/models/`, `src/features/` | Estimators and feature pipeline |
 | `src/serving/` | HTTP boundary and SQLite decision store |
 | `api/app.py` | FastAPI application |
 | `streamlit_app/` | Demonstration dashboard |
-| `data/generate_dataset.py` | Legacy synthetic generator (kept as a utility only) |
+| `archive/synthetic_v0/` | First synthetic version, not used by the app |
 | `tests/` | Split boundaries, selection, API and dashboard contracts, retries, conflicts, failures, backup |
 | `docs/` | Architecture, model card, operations |
 

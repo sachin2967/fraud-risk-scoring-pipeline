@@ -488,6 +488,7 @@ def main():
              "therefore likely understates uncertainty."),
         ],
     }
+    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
     REPORT_PATH.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", "utf-8")
     print(json.dumps({"selected": selected, "promoted": promoted,
                       "test_ap": test_report["average_precision"],
