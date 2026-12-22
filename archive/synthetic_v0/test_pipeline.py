@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-from src.features.pipeline import FraudFeaturePipeline
+from archive.synthetic_v0.pipeline import FraudFeaturePipeline
 
 
 @pytest.fixture

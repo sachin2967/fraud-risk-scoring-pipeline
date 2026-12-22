@@ -10,11 +10,11 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score, roc_auc_score
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.features.pipeline import FraudFeaturePipeline
-from src.models.fraud_detector import HybridFraudDetector
+from archive.synthetic_v0.fraud_detector import HybridFraudDetector
+from archive.synthetic_v0.pipeline import FraudFeaturePipeline
 
 
 def temporal_account_split(df):
@@ -88,7 +88,7 @@ def main():
     data_dir.mkdir(parents=True, exist_ok=True)
     models_dir.mkdir(parents=True, exist_ok=True)
     if not data_path.exists():
-        from data.generate_dataset import generate_fraud_dataset
+        from archive.synthetic_v0.generate_dataset import generate_fraud_dataset
 
         generate_fraud_dataset(data_path)
 

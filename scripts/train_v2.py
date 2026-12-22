@@ -82,7 +82,7 @@ from src.modeling.registry import ModelRegistry, promote_artifact, promotion_gat
 from src.modeling.tracking import ExperimentTracker
 
 V2_MODEL_PATH = MODEL_PATH.with_name("fraud_model_v2.joblib")
-REPORT_PATH = Path(os.getenv("FRAUD_V2_REPORT_PATH", ROOT / "model_v2_report.json"))
+REPORT_PATH = Path(os.getenv("FRAUD_V2_REPORT_PATH", ROOT / "reports" / "model_v2_report.json"))
 EXPERIMENT_ROOT = Path(os.getenv("FRAUD_EXPERIMENT_DIR", ROOT / "experiments"))
 REGISTRY_PATH = EXPERIMENT_ROOT / "model_registry.json"
 IMAGE_DIR = Path(os.getenv("FRAUD_IMAGE_DIR", ROOT / "docs" / "images"))
@@ -488,6 +488,7 @@ def main():
              "therefore likely understates uncertainty."),
         ],
     }
+    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
     REPORT_PATH.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", "utf-8")
     print(json.dumps({"selected": selected, "promoted": promoted,
                       "test_ap": test_report["average_precision"],

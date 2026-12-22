@@ -3,8 +3,8 @@
 import pandas as pd
 import pytest
 
-from data.generate_dataset import generate_fraud_dataset
-from scripts.train_and_evaluate import temporal_account_split
+from archive.synthetic_v0.generate_dataset import generate_fraud_dataset
+from archive.synthetic_v0.train_and_evaluate import temporal_account_split
 
 
 def test_generator_is_deterministic_and_produces_nontrivial_labels(tmp_path):

@@ -30,7 +30,7 @@ DATA_URL = "https://data.openml.org/datasets/0000/1597/dataset_1597.pq"
 DATA_MD5 = "1593844f40edbdabaf5bddec4649e1c4"  # OpenML parquet object's MD5 ETag
 DATA_DIR = Path(os.environ.get("FRAUD_DATA_DIR", ROOT / "data"))
 MODEL_PATH = Path(os.environ.get("FRAUD_MODEL_PATH", ROOT / "models" / "credit_card_fraud_model.joblib"))
-REPORT_PATH = Path(os.environ.get("FRAUD_REPORT_PATH", ROOT / "real_data_benchmark_report.json"))
+REPORT_PATH = Path(os.environ.get("FRAUD_REPORT_PATH", ROOT / "reports" / "real_data_benchmark_report.json"))
 # Relative cost units only. The benchmark's Amount field has no documented
 # currency, so assigning INR-denominated operational costs would be misleading.
 FALSE_NEGATIVE_COST = 20.0

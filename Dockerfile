@@ -15,7 +15,6 @@ RUN pip install --no-cache-dir -r requirements.txt \
 COPY src/ src/
 COPY api/ api/
 COPY scripts/ scripts/
-COPY data/generate_dataset.py data/generate_dataset.py
 COPY streamlit_app/ streamlit_app/
 RUN mkdir -p models data var state && chown -R app:app /app
 

@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from data.generate_dataset import generate_fraud_dataset
+from archive.synthetic_v0.generate_dataset import generate_fraud_dataset
 
 
 def test_generator_reproducible_and_amount_deviation_uses_prior_events(tmp_path):

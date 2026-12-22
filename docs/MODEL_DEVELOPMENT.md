@@ -5,7 +5,7 @@ v2 replaces that with a repeatable model-development loop: tune hyperparameters
 across time, calibrate the scores, explain each one, put a number on the
 uncertainty, and promote a model only when a pre-declared gate passes. Everything
 below comes from `python scripts/train_v2.py --trials 40 --promote` and
-[`model_v2_report.json`](../model_v2_report.json).
+[`model_v2_report.json`](../reports/model_v2_report.json).
 
 ## Protocol
 
