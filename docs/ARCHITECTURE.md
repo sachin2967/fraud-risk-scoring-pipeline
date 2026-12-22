@@ -9,7 +9,7 @@
    regression. Select by validation average precision.
 4. Choose the action threshold on validation data using a declared 20:1 false-negative
    to false-positive relative cost. An "approve everything" cutoff is always a candidate.
-5. Evaluate once on the test window and write `real_data_benchmark_report.json`.
+5. Evaluate once on the test window and write `reports/real_data_benchmark_report.json`.
 6. Persist the model artifact (ignored by Git) and record its SHA-256.
 
 ## Serving request lifecycle

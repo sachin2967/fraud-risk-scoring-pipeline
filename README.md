@@ -117,7 +117,7 @@ serving artifact or the benchmark above.
 | Raw | 0.7568 | 0.9788 | 0.006664 |
 | Sigmoid calibration | 0.7568 | 0.9788 | 0.000424 |
 
-The [study report](stability_benchmark_report.json) includes fold results, the
+The [study report](reports/stability_benchmark_report.json) includes fold results, the
 calibration and policy boundaries, and illustrative cost sensitivity. This short
 historical series cannot establish current fraud calibration or operating costs.
 

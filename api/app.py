@@ -28,7 +28,7 @@ MODEL_PATH = Path(
     )
 )
 REPORT_PATH = Path(
-    os.environ.get("FRAUD_REPORT_PATH", ROOT / "real_data_benchmark_report.json")
+    os.environ.get("FRAUD_REPORT_PATH", ROOT / "reports" / "real_data_benchmark_report.json")
 )
 
 
